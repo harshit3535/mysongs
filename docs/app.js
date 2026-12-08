@@ -23,7 +23,12 @@ const FSA={
   async write(p,t){const[d,f]=await FSA.dir(p,true),w=await (await d.getFileHandle(f,{create:true})).createWritable();await w.write(t);await w.close()},
   async url(p){return URL.createObjectURL(await H.get(p).getFile())}
 };
-const fs=window.native||FSA;
+/* Android app shell (APK): Java bridge window.__sur, files are served from https://sur.local/f/... */
+const AND=window.__sur?{shell:'android',get:async()=>__sur.get()||null,
+  pick:()=>new Promise((res,rej)=>{window.__surPicked=n=>n?res(n):rej(Object.assign(new Error('cancelled'),{name:'AbortError'}));__sur.pick()}),
+  scan:async()=>JSON.parse(__sur.scan()),read:async p=>{const r=__sur.read(p);if(r==null)throw new Error('missing');return r},
+  write:async(p,t)=>{const e=__sur.write(p,t);if(e)throw new Error(e)},url:p=>'https://sur.local/f/'+p.split('/').map(encodeURIComponent).join('/')}:null;
+const fs=window.native||AND||FSA;
 
 /* ===== lyrics parser: LRC / enhanced LRC (word tags ignored: line-level) / SRT ===== */
 const pt=s=>{const m=/^\s*(\d+):(\d{1,2}(?:\.\d+)?)\s*$/.exec(s);return m?+m[1]*60+parseFloat(m[2]):null};
@@ -95,14 +100,14 @@ function step(d,auto){const q=S.queue;if(!q.length)return;const i=q.indexOf(S.cu
 const sk=$('#sk'),vol=$('#vol');
 function setSeek(t,d){d=d||0;sk.max=d||1;sk.value=t;sk.style.setProperty('--v',(d?t/d*100:0)+'%');$('#tc').textContent=mmss(t);$('#td').textContent=mmss(d)}
 const seekPlay=t=>{A.currentTime=clamp(t,0,A.duration||t);A.play().catch(()=>{});tick()},toggle=()=>A.paused?(S.cur?A.play().catch(()=>{}):$('#playAll').click()):A.pause();
-const sync=()=>{ico($('#play'),A.paused?'play':'pause');renderRows();tick()};
+const sync=()=>{ico($('#play'),A.paused?'play':'pause');if(window.__sur)__sur.setPlaying(!A.paused);renderRows();tick()};
 A.onplay=A.onpause=sync;A.onended=()=>{sync();if(!A.loop)step(1,true)};A.onloadedmetadata=()=>{setSeek(A.currentTime,A.duration);if(S.cur)S.dur[S.cur.id]=A.duration;tick()};A.onseeked=()=>tick();A.ontimeupdate=()=>{if(A.paused)tick()};A.onerror=()=>S.cur&&toast('Cannot play this file (format not supported here)');
 sk.oninput=()=>{S.drag=true;sk.style.setProperty('--v',(+sk.value/(A.duration||1)*100)+'%');$('#tc').textContent=mmss(+sk.value)};sk.onchange=()=>{S.drag=false;seekPlay(+sk.value)};
 $('#play').onclick=toggle;$('#next').onclick=()=>step(1);$('#prev').onclick=()=>A.currentTime>3?seekPlay(0):step(-1);
 $('#shuf').onclick=function(){S.shuffle=!S.shuffle;this.classList.toggle('on',S.shuffle)};
 $('#rep').onclick=function(){S.rep=(S.rep+1)%3;A.loop=S.rep===2;this.classList.toggle('on',S.rep>0);S.rep===2?this.dataset.n='1':delete this.dataset.n};
 const setVol=()=>{A.volume=+vol.value;vol.style.setProperty('--v',vol.value*100+'%');ico($('#mute'),A.volume?'vol':'mutei')};vol.oninput=setVol;setVol();$('#mute').onclick=()=>{vol.value=A.volume?0:.85;setVol()};
-$('#burger').onclick=e=>{e.stopPropagation();$('#app').classList.toggle('open')};
+$('#burger').onclick=e=>{e.stopPropagation();$('#app').classList.toggle('open')};document.querySelector('main').addEventListener('click',()=>$('#app').classList.remove('open'));
 
 /* ===== lyrics view: whole current line lights up ===== */
 const lyricsView=on=>{document.querySelector('main').classList.toggle('lyrics',on);$('#mic').classList.toggle('on',on);if(on)setTimeout(()=>scrollTo2(true),30)};
@@ -117,4 +122,5 @@ function tick(){cancelAnimationFrame(S.raf);const t=A.currentTime||0;if(!S.drag)
   const i=activeIdx(t);if(i!==S.idx){const jump=Math.abs(t-S.last)>1.5;S.idx=i;lines.forEach((e,k)=>e.classList.toggle('on',k===i));if(i>=0&&S.follow)scrollTo2(jump||A.paused)}
   S.last=t;if(!A.paused&&!A.ended)S.raf=requestAnimationFrame(tick)}
 document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range')return;if(e.code==='Space'){e.preventDefault();toggle()}else if(e.code==='ArrowLeft'){e.preventDefault();seekPlay(A.currentTime-5)}else if(e.code==='ArrowRight'){e.preventDefault();seekPlay(A.currentTime+5)}});
+if(window.__sur){const b=$('#lnk');b.hidden=false;b.onclick=async()=>{const v=await ask('App link (https://…). Type - to use the built-in copy',__sur.getLink(),'Save');if(v!==null)__sur.setLink(v==='-'?'':v)}}
 sync();boot();
