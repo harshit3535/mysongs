@@ -1,0 +1,19 @@
+name: Build Windows installer (EXE)
+on: [workflow_dispatch, push]
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - name: Bundle web app as offline fallback
+        run: Copy-Item -Recurse docs shell-desktop/web
+        shell: pwsh
+      - name: Build
+        working-directory: shell-desktop
+        run: |
+          npm install
+          npm run dist
+      - uses: actions/upload-artifact@v4
+        with: {name: Sur-Windows-Installer, path: shell-desktop/dist/*.exe}
